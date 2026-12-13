@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import SplashScreen from './components/SplashScreen';
 import Layout from './components/Layout';
 import Dashboard from './components/Dashboard';
@@ -6,6 +6,8 @@ import InternshipTracker from './components/InternshipTracker';
 import SkillJournal from './components/SkillJournal';
 import Profile from './components/Profile';
 import type { Internship, Skill } from './types';
+import { readStoredList, persistStoredList, isInternship, isSkill } from './utils/storage';
+import type { StoredList } from './utils/storage';
 
 const STORAGE_KEYS = {
   internships: 'internlog-internships',
@@ -18,43 +20,29 @@ const LEGACY_KEYS = {
   skills: 'careertrack-skills',
 } as const;
 
-/**
- * Read and parse a localStorage key, returning a fallback value when the
- * entry is missing, malformed JSON, or not an array (e.g. corrupted storage).
- */
-function loadStoredList<T>(key: string, fallback: T[]): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) return fallback;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return fallback;
-    return parsed as T[];
-  } catch {
-    return fallback;
-  }
-}
-
-/** One-time migration from the legacy "careertrack-*" storage keys. */
-function migrateLegacyKey(legacyKey: string, newKey: string): void {
-  if (localStorage.getItem(newKey) !== null) return;
-  const raw = localStorage.getItem(legacyKey);
-  if (raw === null) return;
-  localStorage.setItem(newKey, raw);
-  localStorage.removeItem(legacyKey);
-}
-
 function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [currentView, setCurrentView] = useState('dashboard');
   const [internships, setInternships] = useState<Internship[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
 
-  // Load data from localStorage on mount
-  useEffect(() => {
-    migrateLegacyKey(LEGACY_KEYS.internships, STORAGE_KEYS.internships);
-    migrateLegacyKey(LEGACY_KEYS.skills, STORAGE_KEYS.skills);
+  const [storageReady, setStorageReady] = useState(false);
+  const initialized = useRef(false);
+  const internshipStorage = useRef<StoredList<Internship> | null>(null);
+  const skillStorage = useRef<StoredList<Skill> | null>(null);
+  const [storageIssues, setStorageIssues] = useState({ internships: '', skills: '' });
 
-    if (localStorage.getItem(STORAGE_KEYS.internships) === null) {
+  // Hydrate once per mount; StrictMode may replay this effect before committing state.
+  useEffect(() => {
+    if (initialized.current) return;
+
+    const applications = readStoredList(STORAGE_KEYS.internships, LEGACY_KEYS.internships, isInternship);
+    const learning = readStoredList(STORAGE_KEYS.skills, LEGACY_KEYS.skills, isSkill);
+    internshipStorage.current = applications;
+    skillStorage.current = learning;
+    setStorageIssues({ internships: applications.issue, skills: learning.issue });
+
+    if (applications.missing) {
       // Sample data for demonstration
       setInternships([
         {
@@ -79,10 +67,10 @@ function App() {
         }
       ]);
     } else {
-      setInternships(loadStoredList<Internship>(STORAGE_KEYS.internships, []));
+      setInternships(applications.records);
     }
 
-    if (localStorage.getItem(STORAGE_KEYS.skills) === null) {
+    if (learning.missing) {
       // Sample skills data
       setSkills([
         {
@@ -114,18 +102,26 @@ function App() {
         }
       ]);
     } else {
-      setSkills(loadStoredList<Skill>(STORAGE_KEYS.skills, []));
+      setSkills(learning.records);
     }
+    initialized.current = true;
+    setStorageReady(true);
   }, []);
 
-  // Save data to localStorage whenever it changes
+  // Persist only committed, hydrated state. Never write the initial placeholder arrays.
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.internships, JSON.stringify(internships));
-  }, [internships]);
+    if (!storageReady) return;
+    if (!internshipStorage.current) return;
+    const issue = persistStoredList(STORAGE_KEYS.internships, internships, internshipStorage.current);
+    if (issue) setStorageIssues(current => ({ ...current, internships: issue }));
+  }, [internships, storageReady]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.skills, JSON.stringify(skills));
-  }, [skills]);
+    if (!storageReady) return;
+    if (!skillStorage.current) return;
+    const issue = persistStoredList(STORAGE_KEYS.skills, skills, skillStorage.current);
+    if (issue) setStorageIssues(current => ({ ...current, skills: issue }));
+  }, [skills, storageReady]);
 
   const addInternship = (internshipData: Omit<Internship, 'id'>) => {
     const newInternship = {
@@ -191,6 +187,14 @@ function App() {
 
   return (
     <Layout currentView={currentView} onViewChange={setCurrentView}>
+      {(storageIssues.internships || storageIssues.skills) && (
+        <section role="alert" aria-label="Storage warning" className="tracker-form-section mb-8">
+          <h2 className="font-semibold">Some changes will not persist</h2>
+          {storageIssues.internships && <p>Internships: {storageIssues.internships}</p>}
+          {storageIssues.skills && <p>Skills: {storageIssues.skills}</p>}
+          <p>You can continue working in this tab. Export your current data from Profile before reloading. The export includes only loaded records and current changes, not unreadable records. Back up the original browser storage before repairing it; restore storage access or repair the affected data, then reload. No automatic reset is performed.</p>
+        </section>
+      )}
       {renderCurrentView()}
     </Layout>
   );

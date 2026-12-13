@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { Plus, BookOpen, Calendar, TrendingUp, Target, Zap } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Skill, SkillCategory } from '../types';
 
 interface SkillJournalProps {
@@ -22,15 +21,7 @@ const SkillJournal: React.FC<SkillJournalProps> = ({ skills, onAddSkill, onDelet
   });
 
   const categories = ['All', 'Frontend', 'Backend', 'Database', 'DevOps', 'Mobile', 'Design', 'Other'];
-  const categoryColors = {
-    Frontend: 'bg-blue-100 text-blue-800',
-    Backend: 'bg-green-100 text-green-800',
-    Database: 'bg-purple-100 text-purple-800',
-    DevOps: 'bg-orange-100 text-orange-800',
-    Mobile: 'bg-pink-100 text-pink-800',
-    Design: 'bg-indigo-100 text-indigo-800',
-    Other: 'bg-gray-100 text-gray-800'
-  };
+
 
   const filteredSkills = selectedCategory === 'All' 
     ? skills 
@@ -40,7 +31,7 @@ const SkillJournal: React.FC<SkillJournalProps> = ({ skills, onAddSkill, onDelet
     new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
-  // Generate AI recommendations based on current skills
+  // Static guidance selected by existing category/name rules
   const getRecommendations = () => {
     const skillsByCategory = skills.reduce((acc, skill) => {
       acc[skill.category] = (acc[skill.category] || 0) + 1;
@@ -88,281 +79,45 @@ const SkillJournal: React.FC<SkillJournalProps> = ({ skills, onAddSkill, onDelet
       timeSpent: 2
     });
     setShowForm(false);
+    addRef.current?.focus();
   };
 
   const recommendations = getRecommendations();
 
+  const addRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => { if (showForm) nameRef.current?.focus(); }, [showForm]);
+  useEffect(() => {
+    if (!deletingSkill) return;
+    const dialog = dialogRef.current;
+    const fallback = addRef.current;
+    dialog?.showModal(); cancelRef.current?.focus();
+    return () => { dialog?.close(); if (triggerRef.current?.isConnected) triggerRef.current.focus(); else fallback?.focus(); };
+  }, [deletingSkill]);
+  const closeForm = () => { setShowForm(false); addRef.current?.focus(); };
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-900">Skill Journal</h2>
-          <p className="text-gray-600 mt-2">Track your daily learning and skill development</p>
-        </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors duration-200"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Log Skill</span>
-        </button>
-      </div>
-
-      {/* AI Recommendations */}
-      {recommendations.length > 0 && (
-        <div className="bg-gradient-to-r from-green-600 to-teal-600 rounded-xl p-6 text-white">
-          <h3 className="text-xl font-semibold mb-4 flex items-center">
-            <Zap className="w-5 h-5 mr-2" />
-            Learning Suggestions
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {recommendations.map((rec, index) => (
-              <div key={index} className="bg-white/10 backdrop-blur rounded-lg p-4">
-                <div className="flex items-center space-x-2 mb-2">
-                  <Target className="w-4 h-4" />
-                  <span className="font-medium">{rec.skill}</span>
-                </div>
-                <p className="text-sm opacity-90 mb-2">{rec.reason}</p>
-                <span className={`text-xs px-2 py-1 rounded-full ${
-                  rec.priority === 'High' ? 'bg-red-200 text-red-800' : 'bg-yellow-200 text-yellow-800'
-                }`}>
-                  {rec.priority} Priority
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Add Skill Form */}
-      {showForm && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Log New Skill</h3>
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Skill Name</label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-                placeholder="e.g., React Hooks, Python Pandas"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-              <select
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value as SkillCategory })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-              >
-                {categories.slice(1).map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Date Learned</label>
-              <input
-                type="date"
-                value={formData.date}
-                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Time Spent (hours)</label>
-              <input
-                type="number"
-                value={formData.timeSpent}
-                onChange={(e) => setFormData({ ...formData, timeSpent: parseFloat(e.target.value) })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-                min="0.5"
-                step="0.5"
-                required
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Proficiency Level</label>
-              <div className="flex items-center space-x-4">
-                <span className="text-sm text-gray-600">Beginner</span>
-                <input
-                  type="range"
-                  min="1"
-                  max="5"
-                  value={formData.proficiency}
-                  onChange={(e) => setFormData({ ...formData, proficiency: parseInt(e.target.value) })}
-                  className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider"
-                />
-                <span className="text-sm text-gray-600">Expert</span>
-                <span className="text-sm font-medium text-green-600 w-8">
-                  {formData.proficiency}/5
-                </span>
-              </div>
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-              <textarea
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
-                placeholder="What did you learn? Key takeaways, resources used..."
-              />
-            </div>
-            <div className="md:col-span-2 flex space-x-3">
-              <button
-                type="submit"
-                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Log Skill
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Category Filter */}
-      <div className="flex flex-wrap gap-2">
-        {categories.map(category => (
-          <button
-            key={category}
-            onClick={() => setSelectedCategory(category)}
-            className={`px-3 py-1 rounded-full text-sm font-medium transition-colors duration-200 ${
-              selectedCategory === category
-                ? 'bg-green-600 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            {category}
-            {category !== 'All' && (
-              <span className="ml-2 text-xs opacity-75">
-                {skills.filter(s => s.category === category).length}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Skills Timeline */}
-      <div className="space-y-4">
-        {sortedSkills.map((skill) => (
-          <div key={skill.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow duration-200">
-            <div className="flex items-start justify-between mb-3">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-gradient-to-r from-green-500 to-teal-500 rounded-lg flex items-center justify-center">
-                  <BookOpen className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-gray-900">{skill.name}</h3>
-                  <div className="flex items-center space-x-3 mt-1">
-                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      categoryColors[skill.category as keyof typeof categoryColors]
-                    }`}>
-                      {skill.category}
-                    </span>
-                    <div className="flex items-center space-x-1 text-sm text-gray-600">
-                      <Calendar className="w-3 h-3" />
-                      <span>{new Date(skill.date).toLocaleDateString()}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setDeletingSkill(skill)}
-                className="text-gray-400 hover:text-red-600 transition-colors duration-200 text-xl leading-none"
-                aria-label={`Delete ${skill.name} entry`}
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              <div className="flex items-center space-x-2">
-                <TrendingUp className="w-4 h-4 text-green-600" />
-                <span className="text-sm text-gray-600">
-                  Level {skill.proficiency}/5
-                </span>
-                <div className="flex-1 bg-gray-200 rounded-full h-2">
-                  <div 
-                    className="bg-green-500 h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${(skill.proficiency / 5) * 100}%` }}
-                  ></div>
-                </div>
-              </div>
-              <div className="flex items-center space-x-2 text-sm text-gray-600">
-                <span>⏱️ {skill.timeSpent} hours</span>
-              </div>
-            </div>
-
-            {skill.notes && (
-              <div className="mt-3 p-3 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-700">{skill.notes}</p>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {sortedSkills.length === 0 && (
-        <div className="text-center py-12">
-          <BookOpen className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No skills logged yet</h3>
-          <p className="text-gray-600 mb-4">Start logging your daily learning to track your progress</p>
-          <button
-            onClick={() => setShowForm(true)}
-            className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg inline-flex items-center space-x-2 transition-colors duration-200"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Log Your First Skill</span>
-          </button>
-        </div>
-      )}
-
-      {/* Delete Confirmation Dialog */}
-      {deletingSkill && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/40"
-            onClick={() => setDeletingSkill(null)}
-          />
-          <div className="relative bg-white rounded-xl shadow-xl border border-gray-200 p-6 max-w-sm w-full">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Delete Skill Entry</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Delete the {deletingSkill.name} entry? This cannot be undone.
-            </p>
-            <div className="flex justify-end space-x-3">
-              <button
-                onClick={() => setDeletingSkill(null)}
-                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  onDeleteSkill(deletingSkill.id);
-                  setDeletingSkill(null);
-                }}
-                className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+    <div className="journal tracker">
+      <header className="tracker-heading"><div><h1>Skill Journal</h1><p>Track your daily learning and skill development</p></div><button ref={addRef} type="button" className="tracker-button tracker-primary" onClick={() => setShowForm(!showForm)}>Log Skill</button></header>
+      {showForm && <section className="tracker-form-section" aria-labelledby="journal-form-title"><h2 id="journal-form-title">Log New Skill</h2><p className="tracker-muted">Name, date and time spent are required.</p><form className="tracker-form" onSubmit={handleSubmit}>
+        <div className="tracker-field"><label htmlFor="skill-name">Skill name</label><input id="skill-name" ref={nameRef} value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} required placeholder="e.g., React Hooks, Python Pandas" /></div>
+        <div className="tracker-field"><label htmlFor="skill-category">Category</label><select id="skill-category" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value as SkillCategory })}>{categories.slice(1).map(cat => <option key={cat}>{cat}</option>)}</select></div>
+        <div className="tracker-field"><label htmlFor="skill-date">Date learned</label><input id="skill-date" type="date" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} required /></div>
+        <div className="tracker-field"><label htmlFor="skill-time">Time spent (hours)</label><input id="skill-time" type="number" min="0.5" step="0.5" value={formData.timeSpent} onChange={e => setFormData({ ...formData, timeSpent: parseFloat(e.target.value) })} required /></div>
+        <div className="tracker-field tracker-form-wide"><label htmlFor="skill-level">Proficiency level: {formData.proficiency}/5</label><input id="skill-level" type="range" min="1" max="5" value={formData.proficiency} aria-valuetext={`Level ${formData.proficiency} of 5, from beginner to expert`} onChange={e => setFormData({ ...formData, proficiency: parseInt(e.target.value) })} /><p className="tracker-muted">1: Beginner. 5: Expert.</p></div>
+        <div className="tracker-field tracker-form-wide"><label htmlFor="skill-notes">Notes (optional)</label><textarea id="skill-notes" rows={3} value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} placeholder="What did you learn? Key takeaways, resources used..." /></div>
+        <div className="tracker-actions tracker-form-wide"><button className="tracker-button tracker-primary" type="submit">Log Skill</button><button className="tracker-button" type="button" onClick={closeForm}>Cancel</button></div>
+      </form></section>}
+      <section aria-labelledby="journal-entries-title"><h2 id="journal-entries-title" className="sr-only">Learning entries</h2><div className="journal-filters" role="group" aria-label="Filter skills by category">{categories.map(category => <button key={category} type="button" className="tracker-button" aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(category)}>{category}{category !== 'All' && <span className="font-numeric">{skills.filter(s => s.category === category).length}</span>}</button>)}</div>
+        <p className="journal-summary" role="status">{sortedSkills.length} {selectedCategory === 'All' ? 'entries' : `${selectedCategory} entries`}. Latest learning date first.</p>
+        <ol className="journal-entries">{sortedSkills.map(skill => <li key={skill.id} className="journal-entry"><div className="journal-entry-head"><div><h3>{skill.name}</h3><p className="tracker-muted">{skill.category}</p></div><button type="button" className="tracker-button tracker-delete" aria-label={`Delete ${skill.name} entry`} onClick={e => { triggerRef.current = e.currentTarget; setDeletingSkill(skill); }}>Delete</button></div><dl className="journal-facts"><div><dt>Date learned</dt><dd><time dateTime={skill.date}>{new Date(skill.date).toLocaleDateString()}</time></dd></div><div><dt>Proficiency</dt><dd>Level {skill.proficiency}/5</dd></div><div><dt>Time invested</dt><dd>{skill.timeSpent} hours</dd></div></dl>{skill.notes && <p className="journal-notes">{skill.notes}</p>}</li>)}</ol>
+        {sortedSkills.length === 0 && <div className="tracker-empty"><h3>{skills.length ? `No ${selectedCategory} entries yet` : 'No skills logged yet'}</h3><p>Start logging your daily learning to track your progress</p><button type="button" className="tracker-button tracker-primary" onClick={() => setShowForm(true)}>Log Your First Skill</button></div>}
+      </section>
+      {recommendations.length > 0 && <section className="journal-guidance" aria-labelledby="journal-guidance-title"><h2 id="journal-guidance-title">Learning Suggestions</h2><p className="tracker-muted">Static guidance selected by fixed rules using your logged skills. These suggestions are not AI-generated.</p><ul>{recommendations.map(rec => <li key={rec.skill}><h3>{rec.skill}</h3><p>{rec.reason}</p><p className="tracker-muted">{rec.priority} Priority</p></li>)}</ul></section>}
+      <dialog onKeyDown={e => { if (e.key === 'Tab') { const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button'); const first = buttons[0]; const last = buttons[buttons.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } } }} ref={dialogRef} className="tracker-dialog" aria-labelledby="skill-delete-title" aria-describedby="skill-delete-description" onCancel={e => { e.preventDefault(); setDeletingSkill(null); }} onClick={e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) setDeletingSkill(null); } }}><h2 id="skill-delete-title">Delete Skill Entry</h2><p id="skill-delete-description">Delete the {deletingSkill?.name} entry? This cannot be undone.</p><div className="tracker-actions"><button type="button" ref={cancelRef} className="tracker-button" onClick={() => setDeletingSkill(null)}>Cancel</button><button type="button" className="tracker-button tracker-danger" onClick={() => { if (deletingSkill) onDeleteSkill(deletingSkill.id); setDeletingSkill(null); }}>Delete</button></div></dialog>
     </div>
   );
 };
-
 export default SkillJournal;

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Building2, Calendar, MapPin, ExternalLink, Edit, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Clock, FileText, Star, X } from 'lucide-react';
 import type { Internship } from '../types';
 
 interface InternshipTrackerProps {
@@ -9,321 +9,146 @@ interface InternshipTrackerProps {
   onDeleteInternship: (id: string) => void;
 }
 
-const InternshipTracker: React.FC<InternshipTrackerProps> = ({
-  internships,
-  onAddInternship,
-  onUpdateInternship,
-  onDeleteInternship
-}) => {
+const statuses: Internship['status'][] = ['Applied', 'Shortlisted', 'Interview', 'Offer', 'Rejected'];
+const statusIcons = { Applied: FileText, Shortlisted: Star, Interview: Clock, Offer: Check, Rejected: X };
+const emptyForm = () => ({ company: '', role: '', location: '', applicationDate: new Date().toISOString().split('T')[0], status: 'Applied' as Internship['status'], notes: '', companyWebsite: '' });
+
+const InternshipTracker: React.FC<InternshipTrackerProps> = ({ internships, onAddInternship, onUpdateInternship, onDeleteInternship }) => {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingInternship, setDeletingInternship] = useState<Internship | null>(null);
-  const [formData, setFormData] = useState({
-    company: '',
-    role: '',
-    location: '',
-    applicationDate: new Date().toISOString().split('T')[0],
-    status: 'Applied' as Internship['status'],
-    notes: '',
-    companyWebsite: ''
-  });
+  const [formData, setFormData] = useState(emptyForm);
+  const [announcement, setAnnouncement] = useState('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const companyRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const formReturnFocus = useRef<HTMLElement | null>(null);
 
-  const statusColors = {
-    Applied: 'bg-blue-100 text-blue-800 border-blue-200',
-    Shortlisted: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    Interview: 'bg-orange-100 text-orange-800 border-orange-200',
-    Offer: 'bg-green-100 text-green-800 border-green-200',
-    Rejected: 'bg-red-100 text-red-800 border-red-200'
-  };
+  useEffect(() => {
+    if (showForm) companyRef.current?.focus();
+  }, [showForm, editingId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingId) {
-      onUpdateInternship(editingId, formData);
-      setEditingId(null);
-    } else {
-      onAddInternship(formData);
+  useEffect(() => {
+    if (!deletingInternship) return;
+    const dialog = dialogRef.current;
+    const fallbackFocus = addRef.current;
+    dialog?.showModal();
+    cancelRef.current?.focus();
+    return () => {
+      dialog?.close();
+      const target = returnFocus.current;
+      if (target?.isConnected) target.focus();
+      else fallbackFocus?.focus();
+    };
+  }, [deletingInternship]);
+
+  const containDialogFocus = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Tab') return;
+    const dialog = event.currentTarget;
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
+    )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled') &&
+      !element.closest('[inert]') && element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility === 'visible');
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (!first || !last) {
+      event.preventDefault();
+      dialog.focus();
+    } else if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement as HTMLElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement as HTMLElement))) {
+      event.preventDefault();
+      first.focus();
     }
-    setFormData({
-      company: '',
-      role: '',
-      location: '',
-      applicationDate: new Date().toISOString().split('T')[0],
-      status: 'Applied',
-      notes: '',
-      companyWebsite: ''
-    });
-    setShowForm(false);
   };
 
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingId(null);
+    setFormData(emptyForm());
+    const target = formReturnFocus.current;
+    if (target?.isConnected) target.focus();
+    else addRef.current?.focus();
+  };
+  const openAdd = () => {
+    formReturnFocus.current = document.activeElement as HTMLElement;
+    setEditingId(null);
+    setFormData(emptyForm());
+    setShowForm(true);
+    companyRef.current?.focus();
+  };
   const startEdit = (internship: Internship) => {
-    setFormData({
-      company: internship.company,
-      role: internship.role,
-      location: internship.location,
-      applicationDate: internship.applicationDate,
-      status: internship.status,
-      notes: internship.notes,
-      companyWebsite: internship.companyWebsite || ''
-    });
+    formReturnFocus.current = document.activeElement as HTMLElement;
+    setFormData({ company: internship.company, role: internship.role, location: internship.location, applicationDate: internship.applicationDate, status: internship.status, notes: internship.notes, companyWebsite: internship.companyWebsite || '' });
     setEditingId(internship.id);
     setShowForm(true);
+    companyRef.current?.focus();
+  };
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (editingId) onUpdateInternship(editingId, formData);
+    else onAddInternship(formData);
+    setAnnouncement(`${formData.company} application ${editingId ? 'updated' : 'added'}.`);
+    closeForm();
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-900">Internship Tracker</h2>
-          <p className="text-gray-600 mt-2">Manage your internship applications and track progress</p>
-        </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors duration-200"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Application</span>
-        </button>
-      </div>
-
-      {/* Add/Edit Form */}
+    <div className="tracker">
+      <header className="tracker-heading">
+        <div><h1>Internship Tracker</h1><p>Manage your internship applications and track progress</p></div>
+        <button ref={addRef} type="button" className="tracker-button tracker-primary" onClick={openAdd}>Add Application</button>
+      </header>
+      <p className="sr-only" role="status">{announcement}</p>
       {showForm && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            {editingId ? 'Edit Application' : 'Add New Application'}
-          </h3>
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Company</label>
-              <input
-                type="text"
-                value={formData.company}
-                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
-              <input
-                type="text"
-                value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
-              <input
-                type="text"
-                value={formData.location}
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Application Date</label>
-              <input
-                type="date"
-                value={formData.applicationDate}
-                onChange={(e) => setFormData({ ...formData, applicationDate: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-              <select
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value as Internship['status'] })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              >
-                <option value="Applied">Applied</option>
-                <option value="Shortlisted">Shortlisted</option>
-                <option value="Interview">Interview</option>
-                <option value="Offer">Offer</option>
-                <option value="Rejected">Rejected</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Company Website (Optional)</label>
-              <input
-                type="url"
-                value={formData.companyWebsite}
-                onChange={(e) => setFormData({ ...formData, companyWebsite: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="https://company.com"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-              <textarea
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Interview feedback, requirements, etc."
-              />
-            </div>
-            <div className="md:col-span-2 flex space-x-3">
-              <button
-                type="submit"
-                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                {editingId ? 'Update' : 'Add'} Application
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowForm(false);
-                  setEditingId(null);
-                  setFormData({
-                    company: '',
-                    role: '',
-                    location: '',
-                    applicationDate: new Date().toISOString().split('T')[0],
-                    status: 'Applied',
-                    notes: '',
-                    companyWebsite: ''
-                  });
-                }}
-                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Cancel
-              </button>
-            </div>
+        <section className="tracker-form-section" aria-labelledby="application-form-title">
+          <h2 id="application-form-title">{editingId ? 'Edit Application' : 'Add New Application'}</h2>
+          <p className="tracker-muted">Company, role, location and application date are required.</p>
+          <form className="tracker-form" onSubmit={handleSubmit}>
+            {(['company', 'role', 'location', 'applicationDate', 'companyWebsite'] as const).map(field => (
+              <div className="tracker-field" key={field}>
+                <label htmlFor={`application-${field}`}>{({ company: 'Company', role: 'Role', location: 'Location', applicationDate: 'Application date', companyWebsite: 'Company website (optional)' })[field]}</label>
+                <input ref={field === 'company' ? companyRef : undefined} id={`application-${field}`} name={field} type={field === 'applicationDate' ? 'date' : field === 'companyWebsite' ? 'url' : 'text'} value={formData[field]} onChange={event => setFormData({ ...formData, [field]: event.target.value })} required={field !== 'companyWebsite'} placeholder={field === 'companyWebsite' ? 'https://company.com' : undefined} />
+              </div>
+            ))}
+            <div className="tracker-field"><label htmlFor="application-status">Status</label><select id="application-status" name="status" value={formData.status} onChange={event => setFormData({ ...formData, status: event.target.value as Internship['status'] })}>{statuses.map(status => <option key={status}>{status}</option>)}</select></div>
+            <div className="tracker-field tracker-form-wide"><label htmlFor="application-notes">Notes (optional)</label><textarea id="application-notes" name="notes" rows={3} value={formData.notes} onChange={event => setFormData({ ...formData, notes: event.target.value })} placeholder="Interview feedback, requirements, etc." /></div>
+            <div className="tracker-actions tracker-form-wide"><button className="tracker-button tracker-primary" type="submit">{editingId ? 'Update' : 'Add'} Application</button><button className="tracker-button" type="button" onClick={closeForm}>Cancel</button></div>
           </form>
-        </div>
+        </section>
       )}
-
-      {/* Applications Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-        {internships.map((internship) => (
-          <div key={internship.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow duration-200">
-            <div className="flex justify-between items-start mb-4">
-              <div className="flex items-center space-x-3">
-                <div className="w-12 h-12 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center">
-                  <Building2 className="w-6 h-6 text-white" />
+      <section aria-label="Application register">
+        <div className="tracker-register-heading"><h2>Applications</h2><span className="font-numeric">{internships.length} total</span></div>
+        <div className="tracker-column-head" aria-hidden="true"><span>Company and role</span><span>Application date</span><span>Status</span><span>Actions</span></div>
+        <ol className="tracker-register">
+          {internships.map(internship => {
+            const StatusIcon = statusIcons[internship.status];
+            const final = internship.status === 'Offer' || internship.status === 'Rejected';
+            return (
+              <li key={internship.id} className="tracker-record">
+                <div className="tracker-identity"><h3>{internship.company}</h3><p>{internship.role}</p><p className="tracker-muted">{internship.location}</p>{internship.companyWebsite && <a href={internship.companyWebsite} target="_blank" rel="noopener noreferrer">Company Website<span className="sr-only"> for {internship.company} (opens in a new tab)</span></a>}</div>
+                <div><span className="tracker-mobile-label">Application date</span><time className="tracker-date" dateTime={internship.applicationDate}>{new Date(internship.applicationDate).toLocaleDateString()}</time></div>
+                <div><span className="tracker-mobile-label">Status</span><span className="tracker-status" data-status={internship.status}><StatusIcon size={16} aria-hidden="true" />{internship.status}</span></div>
+                <div className="tracker-actions tracker-record-actions">
+                  <button type="button" className="tracker-button" aria-label={`Edit ${internship.company} application`} onClick={() => startEdit(internship)}>Edit</button>
+                  <button type="button" className="tracker-button tracker-delete" aria-label={`Delete ${internship.company} application`} onClick={event => { returnFocus.current = event.currentTarget; setDeletingInternship(internship); }}>Delete</button>
+                  <button type="button" className="tracker-button tracker-forward" disabled={final} aria-label={final ? `${internship.company}: final status` : `Move ${internship.company} forward`} onClick={() => { const order: Internship['status'][] = ['Applied', 'Shortlisted', 'Interview', 'Offer']; const index = order.indexOf(internship.status); if (index < order.length - 1) { onUpdateInternship(internship.id, { status: order[index + 1] }); setAnnouncement(`${internship.company} moved to ${order[index + 1]}.`); } }}>{final ? 'Final' : 'Move Forward'}</button>
                 </div>
-                <div>
-                  <h3 className="font-semibold text-gray-900">{internship.company}</h3>
-                  <p className="text-sm text-gray-600">{internship.role}</p>
-                </div>
-              </div>
-              <div className="flex space-x-2">
-                <button
-                  onClick={() => startEdit(internship)}
-                  className="text-gray-400 hover:text-blue-600 transition-colors duration-200"
-                >
-                  <Edit className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setDeletingInternship(internship)}
-                  className="text-gray-400 hover:text-red-600 transition-colors duration-200"
-                  aria-label={`Delete ${internship.company} application`}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center space-x-2 text-sm text-gray-600">
-                <MapPin className="w-4 h-4" />
-                <span>{internship.location}</span>
-              </div>
-              <div className="flex items-center space-x-2 text-sm text-gray-600">
-                <Calendar className="w-4 h-4" />
-                <span>Applied: {new Date(internship.applicationDate).toLocaleDateString()}</span>
-              </div>
-              {internship.companyWebsite && (
-                <div className="flex items-center space-x-2 text-sm text-blue-600">
-                  <ExternalLink className="w-4 h-4" />
-                  <a href={internship.companyWebsite} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                    Company Website
-                  </a>
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-between items-center mt-4 pt-4 border-t border-gray-200">
-              <span className={`px-3 py-1 rounded-full text-xs font-medium border ${statusColors[internship.status]}`}>
-                {internship.status}
-              </span>
-              <button
-                onClick={() => {
-                  const statusOrder: Internship['status'][] = ['Applied', 'Shortlisted', 'Interview', 'Offer'];
-                  const currentIndex = statusOrder.indexOf(internship.status);
-                  if (currentIndex < statusOrder.length - 1) {
-                    onUpdateInternship(internship.id, { status: statusOrder[currentIndex + 1] });
-                  }
-                }}
-                className="text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors duration-200"
-                disabled={internship.status === 'Offer' || internship.status === 'Rejected'}
-              >
-                {internship.status === 'Offer' || internship.status === 'Rejected' ? 'Final' : 'Move Forward'}
-              </button>
-            </div>
-
-            {internship.notes && (
-              <div className="mt-3 pt-3 border-t border-gray-200">
-                <p className="text-xs text-gray-600">{internship.notes}</p>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {internships.length === 0 && (
-        <div className="text-center py-12">
-          <Building2 className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-gray-900 mb-2">No applications yet</h3>
-          <p className="text-gray-600 mb-4">Start tracking your internship applications to monitor your progress</p>
-          <button
-            onClick={() => setShowForm(true)}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg inline-flex items-center space-x-2 transition-colors duration-200"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Your First Application</span>
-          </button>
-        </div>
-      )}
-
-      {/* Delete Confirmation Dialog */}
-      {deletingInternship && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/40"
-            onClick={() => setDeletingInternship(null)}
-          />
-          <div className="relative bg-white rounded-xl shadow-xl border border-gray-200 p-6 max-w-sm w-full">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Delete Application</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Delete your {deletingInternship.role} application at {deletingInternship.company}? This cannot be undone.
-            </p>
-            <div className="flex justify-end space-x-3">
-              <button
-                onClick={() => setDeletingInternship(null)}
-                className="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  onDeleteInternship(deletingInternship.id);
-                  setDeletingInternship(null);
-                }}
-                className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                {internship.notes && <div className="tracker-notes"><span className="tracker-muted">Notes</span><p>{internship.notes}</p></div>}
+              </li>
+            );
+          })}
+        </ol>
+        {internships.length === 0 && <div className="tracker-empty"><h2>No applications yet</h2><p>Start tracking your internship applications to monitor your progress</p><button type="button" className="tracker-button tracker-primary" onClick={openAdd}>Add Your First Application</button></div>}
+      </section>
+      <dialog tabIndex={-1} onKeyDown={containDialogFocus} ref={dialogRef} className="tracker-dialog" aria-labelledby="delete-title" aria-describedby="delete-description" onCancel={event => { event.preventDefault(); setDeletingInternship(null); }} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setDeletingInternship(null); } }}>
+        <h2 id="delete-title">Delete Application</h2>
+        <p id="delete-description">Delete your {deletingInternship?.role} application at {deletingInternship?.company}? This cannot be undone.</p>
+        <div className="tracker-actions"><button ref={cancelRef} type="button" className="tracker-button" onClick={() => setDeletingInternship(null)}>Cancel</button><button type="button" className="tracker-button tracker-danger" onClick={() => { if (deletingInternship) { onDeleteInternship(deletingInternship.id); setAnnouncement(`${deletingInternship.company} application deleted.`); setDeletingInternship(null); } }}>Delete</button></div>
+      </dialog>
     </div>
   );
 };

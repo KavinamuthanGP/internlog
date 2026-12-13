@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Generated TypeScript build metadata
+/tsconfig.app.tsbuildinfo
+/tsconfig.node.tsbuildinfo

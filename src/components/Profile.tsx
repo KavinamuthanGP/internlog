@@ -1,327 +1,148 @@
-import React, { useState, useEffect } from 'react';
-import { User, Target, BookOpen, Briefcase, Download, Github, Linkedin, Mail } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { Internship, Skill, UserProfile } from '../types';
 
-interface ProfileProps {
-  internships: Internship[];
-  skills: Skill[];
-}
-
+interface ProfileProps { internships: Internship[]; skills: Skill[]; }
 const DEFAULT_PROFILE: UserProfile = {
-  name: 'Alex Johnson',
-  email: 'alex.johnson@email.com',
-  phone: '+1 (555) 123-4567',
-  linkedin: 'linkedin.com/in/alexjohnson',
-  github: 'github.com/alexjohnson',
-  careerGoal: 'Full Stack Developer',
+  name: 'Alex Johnson', email: 'alex.johnson@email.com', phone: '+1 (555) 123-4567',
+  linkedin: 'linkedin.com/in/alexjohnson', github: 'github.com/alexjohnson', careerGoal: 'Full Stack Developer',
   bio: 'Passionate computer science student with a focus on web development and software engineering. Actively seeking internship opportunities to apply my skills in real-world projects.',
-  university: 'University of Technology',
-  major: 'Computer Science',
-  graduationYear: '2025'
+  university: 'University of Technology', major: 'Computer Science', graduationYear: '2025'
 };
-
 const PROFILE_STORAGE_KEY = 'internlog-profile';
-
+type Field = keyof UserProfile;
+const fields: { key: Field; label: string; type?: string; autoComplete?: string }[] = [
+  { key: 'name', label: 'Full name', autoComplete: 'name' },
+  { key: 'careerGoal', label: 'Career goal' },
+  { key: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
+  { key: 'phone', label: 'Phone', type: 'tel', autoComplete: 'tel' },
+  { key: 'linkedin', label: 'LinkedIn' }, { key: 'github', label: 'GitHub' },
+  { key: 'university', label: 'University', autoComplete: 'organization' },
+  { key: 'major', label: 'Major' }, { key: 'graduationYear', label: 'Graduation year' },
+  { key: 'bio', label: 'Bio' }
+];
 function loadStoredProfile(): UserProfile {
   try {
-    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (raw === null) return DEFAULT_PROFILE;
-    const parsed = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return DEFAULT_PROFILE;
+    const parsed = JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY) || 'null');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...DEFAULT_PROFILE };
+    const result = { ...DEFAULT_PROFILE };
+    for (const key of Object.keys(result) as Field[]) {
+      if (typeof parsed[key] === 'string') result[key] = parsed[key];
+      else if (key === 'graduationYear' && typeof parsed[key] === 'number' && Number.isFinite(parsed[key])) result[key] = String(parsed[key]);
     }
-    return { ...DEFAULT_PROFILE, ...parsed };
-  } catch {
-    return DEFAULT_PROFILE;
-  }
+    return result;
+  } catch { return { ...DEFAULT_PROFILE }; }
 }
+function socialUrl(value: string): string | undefined {
+  const text = value.trim();
+  if (!text || /\s/.test(text)) return;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);
+    if (!['https:', 'http:'].includes(url.protocol) || !url.hostname.includes('.') || url.username || url.password) return;
+    return url.href;
+  } catch { return; }
+}
+const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 const Profile: React.FC<ProfileProps> = ({ internships, skills }) => {
   const [profile, setProfile] = useState<UserProfile>(loadStoredProfile);
-  const [isEditing, setIsEditing] = useState(false);
-
-  // Persist profile to localStorage whenever it changes
+  const [draft, setDraft] = useState<UserProfile | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [storageError, setStorageError] = useState('');
+  const [announcement, setAnnouncement] = useState('');
+  const editRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const wasEditing = useRef(false);
+  const pendingErrorFocus = useRef<Field | null>(null);
+  const editing = draft !== null;
   useEffect(() => {
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-  }, [profile]);
-
-  const handleSave = () => {
-    setIsEditing(false);
+    if (editing) formRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    else if (wasEditing.current) editRef.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  useEffect(() => {
+    if (pendingErrorFocus.current) {
+      formRef.current?.querySelector<HTMLInputElement>(`#profile-${pendingErrorFocus.current}`)?.focus();
+      pendingErrorFocus.current = null;
+    }
+  }, [errors]);
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!draft) return;
+    const next: Partial<Record<Field, string>> = {};
+    if (!draft.name.trim()) next.name = 'Enter your full name.';
+    if (draft.email.trim() && !validEmail(draft.email)) next.email = 'Enter a valid email address, such as name@example.com.';
+    for (const key of ['linkedin', 'github'] as const) {
+      if (draft[key].trim() && !socialUrl(draft[key])) next[key] = 'Enter a valid web address, with or without https://.';
+    }
+    setErrors(next); setStorageError('');
+    if (Object.keys(next).length) {
+      const first = fields.find(field => next[field.key]);
+      pendingErrorFocus.current = first?.key ?? null;
+      return;
+    }
+    try {
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(draft));
+      setProfile({ ...draft }); setDraft(null); setAnnouncement('Profile saved successfully.');
+    } catch { setStorageError('Your profile could not be saved on this device. Your draft is still available; please try again.'); }
   };
-
-  const handleExportData = () => {
-    const exportPayload = {
-      app: 'Internlog',
-      exportedAt: new Date().toISOString(),
-      profile,
-      internships,
-      skills
-    };
-
-    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {
-      type: 'application/json'
-    });
+  const exportData = () => {
+    const blob = new Blob([JSON.stringify({ app: 'Internlog', exportedAt: new Date().toISOString(), profile, internships, skills }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = url;
-    link.download = `internlog-export-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    link.href = url; link.download = `internlog-export-${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
   };
-
-  const generateResumeSummary = () => {
-    const skillsByCategory = skills.reduce((acc, skill) => {
-      if (!acc[skill.category]) {
-        acc[skill.category] = [];
-      }
-      acc[skill.category].push(skill.name);
-      return acc;
-    }, {} as Record<string, string[]>);
-
-    const totalApplications = internships.length;
-    const interviews = internships.filter(app => app.status === 'Interview').length;
-    const offers = internships.filter(app => app.status === 'Offer').length;
-
-    return {
-      skillsByCategory,
-      totalApplications,
-      interviews,
-      offers,
-      skillCount: skills.length
-    };
-  };
-
-  const resumeData = generateResumeSummary();
-
-  return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div>
-        <h2 className="text-3xl font-bold text-gray-900">Profile & Resume</h2>
-        <p className="text-gray-600 mt-2">Manage your professional profile and generate resume insights</p>
-      </div>
-
-      {/* Profile Card */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <div className="flex justify-between items-start mb-6">
-          <div className="flex items-center space-x-4">
-            <div className="w-16 h-16 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full flex items-center justify-center">
-              <User className="w-8 h-8 text-white" />
-            </div>
-            <div>
-              <h3 className="text-xl font-bold text-gray-900">{profile.name}</h3>
-              <p className="text-gray-600">{profile.careerGoal}</p>
-              <p className="text-sm text-gray-500">{profile.university} • Class of {profile.graduationYear}</p>
-            </div>
-          </div>
-          <button
-            onClick={() => setIsEditing(!isEditing)}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-          >
-            {isEditing ? 'Cancel' : 'Edit Profile'}
-          </button>
-        </div>
-
-        {isEditing ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={profile.name}
-                  onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                <input
-                  type="email"
-                  value={profile.email}
-                  onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-                <input
-                  type="tel"
-                  value={profile.phone}
-                  onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Career Goal</label>
-                <input
-                  type="text"
-                  value={profile.careerGoal}
-                  onChange={(e) => setProfile({ ...profile, careerGoal: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">LinkedIn</label>
-                <input
-                  type="url"
-                  value={profile.linkedin}
-                  onChange={(e) => setProfile({ ...profile, linkedin: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">GitHub</label>
-                <input
-                  type="url"
-                  value={profile.github}
-                  onChange={(e) => setProfile({ ...profile, github: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Bio</label>
-              <textarea
-                value={profile.bio}
-                onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-                rows={4}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              />
-            </div>
-            <button
-              onClick={handleSave}
-              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-            >
-              Save Changes
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <p className="text-gray-700">{profile.bio}</p>
-            <div className="flex flex-wrap gap-4">
-              <div className="flex items-center space-x-2 text-gray-600">
-                <Mail className="w-4 h-4" />
-                <span>{profile.email}</span>
-              </div>
-              {profile.linkedin && (
-                <div className="flex items-center space-x-2 text-gray-600">
-                  <Linkedin className="w-4 h-4" />
-                  <a href={`https://${profile.linkedin.replace(/^https?:\/\//, '')}`} target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">
-                    LinkedIn
-                  </a>
-                </div>
-              )}
-              {profile.github && (
-                <div className="flex items-center space-x-2 text-gray-600">
-                  <Github className="w-4 h-4" />
-                  <a href={`https://${profile.github.replace(/^https?:\/\//, '')}`} target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 transition-colors">
-                    GitHub
-                  </a>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Resume Summary */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-xl font-semibold text-gray-900 flex items-center">
-            <Download className="w-5 h-5 mr-2 text-blue-600" />
-            Resume Summary
-          </h3>
-          <button
-            onClick={handleExportData}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors duration-200"
-          >
-            Export Data
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-          <div className="text-center p-4 bg-blue-50 rounded-lg">
-            <Briefcase className="w-8 h-8 text-blue-600 mx-auto mb-2" />
-            <p className="text-2xl font-bold text-blue-600">{resumeData.totalApplications}</p>
-            <p className="text-sm text-gray-600">Applications</p>
-          </div>
-          <div className="text-center p-4 bg-green-50 rounded-lg">
-            <BookOpen className="w-8 h-8 text-green-600 mx-auto mb-2" />
-            <p className="text-2xl font-bold text-green-600">{resumeData.skillCount}</p>
-            <p className="text-sm text-gray-600">Skills Learned</p>
-          </div>
-          <div className="text-center p-4 bg-orange-50 rounded-lg">
-            <Target className="w-8 h-8 text-orange-600 mx-auto mb-2" />
-            <p className="text-2xl font-bold text-orange-600">{resumeData.interviews}</p>
-            <p className="text-sm text-gray-600">Interviews</p>
-          </div>
-          <div className="text-center p-4 bg-purple-50 rounded-lg">
-            <User className="w-8 h-8 text-purple-600 mx-auto mb-2" />
-            <p className="text-2xl font-bold text-purple-600">{resumeData.offers}</p>
-            <p className="text-sm text-gray-600">Offers</p>
-          </div>
-        </div>
-
-        {/* Skills by Category */}
-        <div>
-          <h4 className="text-lg font-semibold text-gray-900 mb-4">Technical Skills</h4>
-          <div className="space-y-3">
-            {Object.entries(resumeData.skillsByCategory).map(([category, skillList]) => (
-              <div key={category} className="flex flex-wrap items-start gap-2">
-                <span className="font-medium text-gray-700 min-w-20">{category}:</span>
-                <div className="flex flex-wrap gap-2">
-                  {(skillList as string[]).map((skill, index) => (
-                    <span key={index} className="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm">
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {skills.length === 0 && (
-          <div className="text-center py-8">
-            <p className="text-gray-500">Start logging skills to see your resume summary</p>
-          </div>
-        )}
-      </div>
-
-      {/* Career Progress */}
-      <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl p-6 text-white">
-        <h3 className="text-xl font-semibold mb-4">Career Progress Insights</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white/10 backdrop-blur rounded-lg p-4">
-            <h4 className="font-medium mb-2">Application Success Rate</h4>
-            <p className="text-2xl font-bold">
-              {resumeData.totalApplications > 0
-                ? Math.round((resumeData.interviews / resumeData.totalApplications) * 100)
-                : 0}%
-            </p>
-            <p className="text-sm opacity-80">Interview conversion rate</p>
-          </div>
-          <div className="bg-white/10 backdrop-blur rounded-lg p-4">
-            <h4 className="font-medium mb-2">Total Learning Time</h4>
-            <p className="text-2xl font-bold">
-              {skills.reduce((total, skill) => total + (Number(skill.timeSpent) || 0), 0)}
-            </p>
-            <p className="text-sm opacity-80">Hours logged across {skills.length} skills</p>
-          </div>
-          <div className="bg-white/10 backdrop-blur rounded-lg p-4">
-            <h4 className="font-medium mb-2">Goal Progress</h4>
-            <p className="text-2xl font-bold">
-              {Math.min(100, Math.round((resumeData.skillCount / 20) * 100))}%
-            </p>
-            <p className="text-sm opacity-80">{resumeData.skillCount} of 20 skills towards {profile.careerGoal}</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  const groups = skills.reduce((result, skill) => {
+    (result[skill.category] ||= []).push(skill.name); return result;
+  }, {} as Record<string, string[]>);
+  const interviews = internships.filter(item => item.status === 'Interview').length;
+  const offers = internships.filter(item => item.status === 'Offer').length;
+  const metrics = [
+    ['Applications', internships.length, 'All tracked applications'],
+    ['Skills Learned', skills.length, 'Journal entries, including repeated skills'],
+    ['Interviews', interviews, 'Currently marked Interview'],
+    ['Offers', offers, 'Currently marked Offer']
+  ];
+  return <div className="tracker profile">
+    <header className="tracker-heading"><div><h1>Profile &amp; Resume</h1><p>Your professional profile, skills and career record.</p></div>
+      {!editing && <button ref={editRef} className="tracker-button tracker-primary" type="button" onClick={() => { setDraft({ ...profile }); setErrors({}); setStorageError(''); setAnnouncement(''); }}>Edit profile</button>}
+    </header>
+    <p className="sr-only" role="status">{announcement}</p>
+    {draft ? <section className="tracker-form-section" aria-labelledby="profile-edit-title">
+      <h2 id="profile-edit-title">Edit profile</h2><p>Changes are saved only when you select Save changes. Full name is required; other fields are optional.</p>
+      <form ref={formRef} className="tracker-form profile-form" noValidate onSubmit={save}>
+        {fields.map(({ key, label, type, autoComplete }) => <div className={`tracker-field ${key === 'bio' ? 'profile-wide' : ''}`} key={key}>
+          <label htmlFor={`profile-${key}`}>{label}{key === 'name' ? ' (required)' : ''}</label>
+          {key === 'bio' ? <textarea id={`profile-${key}`} rows={5} value={draft[key]} onChange={e => { setDraft({ ...draft, [key]: e.target.value }); setErrors(current => ({ ...current, [key]: undefined })); }} /> :
+            <input id={`profile-${key}`} type={type || 'text'} autoComplete={autoComplete} required={key === 'name'} value={draft[key]} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? `profile-${key}-error` : undefined} onChange={e => { setDraft({ ...draft, [key]: e.target.value }); setErrors(current => ({ ...current, [key]: undefined })); }} />}
+          {errors[key] && <p className="profile-error" id={`profile-${key}-error`}>{errors[key]}</p>}
+        </div>)}
+        {Object.values(errors).some(Boolean) && <p role="alert" className="profile-wide profile-error">Please correct the highlighted fields before saving.</p>}
+        {storageError && <p role="alert" className="profile-wide profile-error">{storageError}</p>}
+        <div className="tracker-actions profile-wide"><button type="submit" className="tracker-button tracker-primary">Save changes</button><button type="button" className="tracker-button" onClick={() => { setDraft(null); setErrors({}); setStorageError(''); setAnnouncement('Unsaved changes discarded.'); }}>Cancel</button></div>
+      </form>
+    </section> : <div className="profile-dossier">
+      <section className="profile-identity" aria-labelledby="profile-name"><h2 id="profile-name">{profile.name || 'Your profile'}</h2><p className="profile-goal">{profile.careerGoal || 'Career goal not provided'}</p><p className="profile-bio">{profile.bio || 'Add a bio to introduce your experience and interests.'}</p></section>
+      <section className="profile-section" aria-labelledby="profile-contact"><h2 id="profile-contact">Contact</h2><dl className="profile-register">
+        <div><dt>Email</dt><dd>{validEmail(profile.email) ? <a href={`mailto:${profile.email.trim()}`}>{profile.email}</a> : profile.email || 'Not provided'}</dd></div>
+        <div><dt>Phone</dt><dd>{profile.phone || 'Not provided'}</dd></div>
+        {(['linkedin', 'github'] as const).map(key => <div key={key}><dt>{key === 'linkedin' ? 'LinkedIn' : 'GitHub'}</dt><dd>{socialUrl(profile[key]) ? <a href={socialUrl(profile[key])} target="_blank" rel="noopener noreferrer">{profile[key]}<span className="sr-only"> (opens in a new tab)</span></a> : profile[key] || 'Not provided'}</dd></div>)}
+      </dl></section>
+      <section className="profile-section profile-wide" aria-labelledby="profile-education"><h2 id="profile-education">Education</h2><dl className="profile-education">
+        {(['university', 'major', 'graduationYear'] as const).map(key => <div key={key}><dt>{key === 'graduationYear' ? 'Graduation year' : key === 'university' ? 'University' : 'Major'}</dt><dd>{profile[key] || 'Not provided'}</dd></div>)}
+      </dl></section>
+    </div>}
+    <section className="profile-section" aria-labelledby="profile-skills"><h2 id="profile-skills">Technical skills</h2><p className="tracker-muted">Your journal entries, grouped by category.</p>
+      {skills.length ? <dl className="profile-skills">{Object.entries(groups).map(([category, names]) => <div key={category}><dt>{category}</dt><dd><ul>{names.map((name, index) => <li key={index}>{name}</li>)}</ul></dd></div>)}</dl> : <p className="profile-empty">Start logging skills to see your resume summary.</p>}
+    </section>
+    <section className="profile-section" aria-labelledby="profile-summary"><h2 id="profile-summary">Career summary</h2><p className="tracker-muted">Derived from your application tracker and skill journal, not a resume document.</p>
+      <dl className="profile-metrics">{metrics.map(([label, value, description]) => <div key={label}><dt>{label}</dt><dd>{value}<p>{description}</p></dd></div>)}</dl>
+      <dl className="profile-insights"><div><dt>Application Success Rate</dt><dd>{internships.length ? Math.round(interviews / internships.length * 100) : 0}%<p>Interview conversion rate: current Interview status divided by all applications, not historical interview attendance.</p></dd></div>
+        <div><dt>Total Learning Time</dt><dd>{skills.reduce((total, skill) => total + (Number(skill.timeSpent) || 0), 0)} <span>hours</span><p>Hours logged across {skills.length} skills.</p></dd></div>
+        <div><dt>Goal Progress</dt><dd>{Math.min(100, Math.round(skills.length / 20 * 100))}%<p>{skills.length} of 20 skills towards {profile.careerGoal || 'your career goal'}. Fixed entry target; not a career-readiness assessment.</p></dd></div>
+      </dl>
+    </section>
+    <section className="profile-section profile-export" aria-labelledby="profile-export"><div><h2 id="profile-export">Export your data</h2><p>Download your saved profile, applications and skills as JSON. This is a data export, not a resume document.</p>{editing && <p className="tracker-muted">Unsaved profile changes are not included.</p>}</div><button type="button" className="tracker-button" onClick={exportData}>Export data (JSON)</button></section>
+  </div>;
 };
-
 export default Profile;
