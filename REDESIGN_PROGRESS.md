@@ -1,5 +1,23 @@
 # Redesign progress
 
+## Final Splash treatment (2026-12-13)
+
+The original Almanac visual implementation is complete. The Splash now uses the shell chart mark, a ruled pale sheet, slate canvas and magenta progress line. Only SplashScreen.tsx and scoped startup rules in src/index.css changed in application source. App still owns startup and navigation. The existing 200/800/1000 ms presentation cues, 4000 ms fade trigger and 500 ms dismissal delay remain. Reduced motion shows the mark and title immediately.
+
+Production Chrome verified startup and dismissal at 375 x 812 with reduced motion and 1440 x 900 with standard motion. Dashboard appeared at 4.53 s and 4.51 s respectively. All four sample-data views matched pre-change screenshots pixel for pixel at both widths. The final comparison served the project manifest and used fallback fonts; zero console or page errors. Both TypeScript projects, ESLint and production build passed. Existing Browserslist warning persists. Firefox, Edge and screen-reader speech were not tested in this task. Earlier pending Splash statements are historical. Next task: review the uncommitted visual diff alongside existing reliability work.
+
+
+## Final reliability corrections (2026-12-13)
+
+Invalid date-only values now display as Invalid Date, sort after dated Journal entries and are excluded from weekly counts. Opening an untouched Journal form refreshes its local date. Reopening an edited draft preserves its fields. Tests passed for leap dates, impossible dates, offset timestamps, both offset zones, the 192 weekly assertions, and production Chrome Journal add/delete with a simulated year rollover and draft reopen. Existing reliability regressions, TypeScript, ESLint and production build passed (existing Browserslist warning).
+
+Supersedes the calendar-display, date-default, duplicate-ID and Profile hydration findings recorded below. Dashboard, Tracker and Journal format stored calendar dates consistently across timezones. Tracker and Journal use local dates for defaults. The seven-date metric and export timestamp contract are preserved.
+
+Collections exclude otherwise-valid records sharing an ambiguous ID from live state and export, retain unambiguous records, and pause persistence and migration for the affected collection. Original raw data remains available for manual recovery. New records choose an unused ID within the current collection. Profile distinguishes an absent key from unreadable or damaged data, retains recoverable fields and blocks Save in recovery mode. Failed or conflicting saves retain the open draft. Copy draft text before navigating away or reloading.
+
+Validation passed: tests/reliability.cjs (calendar boundaries in two offset zones, current and legacy duplicate protection for both collections), 192 existing Dashboard date assertions, both TypeScript configurations, ESLint and production build. tests/reliability-browser.cjs passed against production assets in isolated Chrome using optional global Puppeteer Core and CHROME_PATH: Tracker CRUD, Journal add/delete, Profile Save/Cancel, malformed/partial/denied reads and draft protection. External font requests were blocked. Existing Browserslist warning persists. Firefox, Edge and screen-reader speech were not retested. Import/restore, cross-tab synchronization and midnight refresh remain outside this correction. Checkpoint 49a99d1 exists; older checkpoint preparation instructions below are historical. Next task: review this uncommitted reliability diff.
+
+
 ## Current checkpoint status - 2026-12-12
 
 Milestones 1-5 are implemented; Milestone 5.1 accessibility corrections, startup persistence protection and storage resilience hardening are complete. Milestone 6 implementation is complete with recorded automated verification; actual screen-reader speech, Firefox, pixel-diff certification and exhaustive long-content verification remain outstanding. This is a development checkpoint, not full accessibility or product sign-off.

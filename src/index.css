@@ -350,3 +350,37 @@ h1, h2, h3, h4 { font-family: var(--font-display); min-width: 0; overflow-wrap: 
 .profile .tracker-heading h1 { font-size: 1.75rem; line-height: 1.3; font-weight: 600; color: var(--color-ink); }
 .profile-metrics dd p, .profile-insights dd p { font-family: var(--font-body); font-variant-numeric: normal; }
 @media (min-width: 768px) { .profile .tracker-heading h1 { font-size: var(--text-page); } }
+
+/* Startup uses the same masthead mark and paper surfaces as the workspace. */
+.startup {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  align-items: safe center;
+  justify-items: center;
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--color-canvas);
+  transition: opacity 500ms;
+}
+.startup[data-visible='false'] { opacity: 0; }
+.startup-sheet {
+  width: min(100%, 34rem);
+  min-width: 0;
+  padding: clamp(1.5rem, 5vw, 3rem);
+  background: var(--color-surface);
+  border-block: var(--border-thin) solid var(--color-rule);
+  border-top: var(--border-strong) solid var(--color-ink);
+}
+.startup-masthead { display: flex; align-items: baseline; gap: var(--space-4); }
+.startup-mark { align-self: center; flex-shrink: 0; color: var(--color-accent); transition: transform 1000ms ease-out; }
+.startup-title { min-width: 0; transition: opacity 1000ms ease-out; }
+.startup-title h1 { font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1.1; font-weight: 600; color: var(--color-ink); }
+.startup-title p, .startup-status { font-size: var(--text-label); color: var(--color-muted); }
+.startup-title p { margin-top: var(--space-1); }
+.startup-track { height: 2px; margin-block: var(--space-8) var(--space-3); background: var(--color-rule); }
+.startup-track span { display: block; height: 100%; background: var(--color-accent); transition: width 3s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .startup-mark { transform: none !important; }
+  .startup-title { opacity: 1 !important; }
+}

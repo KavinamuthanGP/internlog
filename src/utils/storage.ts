@@ -23,7 +23,7 @@ export interface StoredList<T> {
   baseline: string | null;
   issue: string;
 }
-export function readStoredList<T>(key: string, legacyKey: string, valid: (value: unknown) => value is T): StoredList<T> {
+export function readStoredList<T extends { id: string }>(key: string, legacyKey: string, valid: (value: unknown) => value is T): StoredList<T> {
   let raw: string | null;
   let legacy = false;
   try {
@@ -35,14 +35,26 @@ export function readStoredList<T>(key: string, legacyKey: string, valid: (value:
   if (raw === null) return { records: [], missing: true, writable: true, baseline: null, issue: '' };
   let records: T[] = [];
   let damaged = false;
+  let duplicateIds = false;
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) damaged = true;
-    else { records = parsed.filter(valid); damaged = records.length !== parsed.length; }
+    else {
+      const candidates = parsed.filter(valid);
+      const seen = new Set<string>();
+      const ambiguous = new Set<string>();
+      for (const record of candidates) {
+        if (seen.has(record.id)) ambiguous.add(record.id);
+        seen.add(record.id);
+      }
+      duplicateIds = ambiguous.size > 0;
+      records = candidates.filter(record => !ambiguous.has(record.id));
+      damaged = records.length !== parsed.length;
+    }
   } catch { damaged = true; }
   if (damaged) return {
     records, missing: false, writable: false, baseline: legacy ? null : raw,
-    issue: `Some stored data is invalid. ${records.length} valid records loaded. The original ${legacy ? legacyKey : key} data is unchanged; automatic saving is paused to protect it.`
+    issue: `Some stored data is invalid. ${duplicateIds ? 'Records sharing an ID are excluded from this session and export. ' : ''}${records.length} valid records loaded. The original ${legacy ? legacyKey : key} data is unchanged; automatic saving is paused to protect it.`
   };
   if (legacy) {
     try {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { isInRecentCalendarWeek } from '../utils/activityDates';
+import { formatRecordDate, isInRecentCalendarWeek } from '../utils/activityDates';
 import type { Internship, Skill } from '../types';
 
 interface DashboardProps {
@@ -72,7 +72,7 @@ const Dashboard: React.FC<DashboardProps> = ({ internships, skills }) => {
               {recentSkills.map(skill => (
                 <li key={skill.id}>
                   <div><h3>{skill.name}</h3><p>{skill.category}</p></div>
-                  <time dateTime={skill.date}>{new Date(skill.date).toLocaleDateString()}</time>
+                  <time dateTime={skill.date}>{formatRecordDate(skill.date)}</time>
                 </li>
               ))}
             </ol>

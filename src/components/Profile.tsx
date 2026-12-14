@@ -20,17 +20,26 @@ const fields: { key: Field; label: string; type?: string; autoComplete?: string 
   { key: 'major', label: 'Major' }, { key: 'graduationYear', label: 'Graduation year' },
   { key: 'bio', label: 'Bio' }
 ];
-function loadStoredProfile(): UserProfile {
+function loadStoredProfile() {
+  const profile = { ...DEFAULT_PROFILE };
+  for (const { key } of fields) profile[key] = '';
+  const issue = 'Profile recovery required. Saving is paused. Copy any draft before leaving, back up the original profile, restore access or repair the stored data, then reload.';
   try {
-    const parsed = JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY) || 'null');
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...DEFAULT_PROFILE };
-    const result = { ...DEFAULT_PROFILE };
-    for (const key of Object.keys(result) as Field[]) {
-      if (typeof parsed[key] === 'string') result[key] = parsed[key];
-      else if (key === 'graduationYear' && typeof parsed[key] === 'number' && Number.isFinite(parsed[key])) result[key] = String(parsed[key]);
+    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (raw === null) return { profile: { ...DEFAULT_PROFILE }, raw, issue: '' };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { profile, raw, issue };
+    let damaged = !fields.some(({ key }) => key in parsed);
+    for (const { key } of fields) {
+      if (typeof parsed[key] === 'string') profile[key] = parsed[key];
+      else if (key === 'graduationYear' && Number.isFinite(parsed[key])) profile[key] = String(parsed[key]);
+      else if (key in parsed) damaged = true;
     }
-    return result;
-  } catch { return { ...DEFAULT_PROFILE }; }
+    if (!damaged) {
+      for (const { key } of fields) if (!(key in parsed)) profile[key] = DEFAULT_PROFILE[key];
+    }
+    return { profile, raw, issue: damaged ? issue : '' };
+  } catch { return { profile, raw: null, issue }; }
 }
 function socialUrl(value: string): string | undefined {
   const text = value.trim();
@@ -44,7 +53,9 @@ function socialUrl(value: string): string | undefined {
 const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 const Profile: React.FC<ProfileProps> = ({ internships, skills }) => {
-  const [profile, setProfile] = useState<UserProfile>(loadStoredProfile);
+  const [loaded] = useState(loadStoredProfile);
+  const [profile, setProfile] = useState<UserProfile>(loaded.profile);
+  const baseline = useRef(loaded.raw);
   const [draft, setDraft] = useState<UserProfile | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [storageError, setStorageError] = useState('');
@@ -67,7 +78,7 @@ const Profile: React.FC<ProfileProps> = ({ internships, skills }) => {
   }, [errors]);
   const save = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!draft) return;
+    if (!draft || loaded.issue) return;
     const next: Partial<Record<Field, string>> = {};
     if (!draft.name.trim()) next.name = 'Enter your full name.';
     if (draft.email.trim() && !validEmail(draft.email)) next.email = 'Enter a valid email address, such as name@example.com.';
@@ -81,7 +92,13 @@ const Profile: React.FC<ProfileProps> = ({ internships, skills }) => {
       return;
     }
     try {
-      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(draft));
+      if (localStorage.getItem(PROFILE_STORAGE_KEY) !== baseline.current) {
+        setStorageError('The stored profile changed after opening this view. Copy your draft before reloading. Nothing was saved.');
+        return;
+      }
+      const raw = JSON.stringify(draft);
+      localStorage.setItem(PROFILE_STORAGE_KEY, raw);
+      baseline.current = raw;
       setProfile({ ...draft }); setDraft(null); setAnnouncement('Profile saved successfully.');
     } catch { setStorageError('Your profile could not be saved on this device. Your draft is still available; please try again.'); }
   };
@@ -107,6 +124,7 @@ const Profile: React.FC<ProfileProps> = ({ internships, skills }) => {
     <header className="tracker-heading"><div><h1>Profile &amp; Resume</h1><p>Your professional profile, skills and career record.</p></div>
       {!editing && <button ref={editRef} className="tracker-button tracker-primary" type="button" onClick={() => { setDraft({ ...profile }); setErrors({}); setStorageError(''); setAnnouncement(''); }}>Edit profile</button>}
     </header>
+    {loaded.issue && <p role="alert" className="profile-error">{loaded.issue}</p>}
     <p className="sr-only" role="status">{announcement}</p>
     {draft ? <section className="tracker-form-section" aria-labelledby="profile-edit-title">
       <h2 id="profile-edit-title">Edit profile</h2><p>Changes are saved only when you select Save changes. Full name is required; other fields are optional.</p>
@@ -119,7 +137,7 @@ const Profile: React.FC<ProfileProps> = ({ internships, skills }) => {
         </div>)}
         {Object.values(errors).some(Boolean) && <p role="alert" className="profile-wide profile-error">Please correct the highlighted fields before saving.</p>}
         {storageError && <p role="alert" className="profile-wide profile-error">{storageError}</p>}
-        <div className="tracker-actions profile-wide"><button type="submit" className="tracker-button tracker-primary">Save changes</button><button type="button" className="tracker-button" onClick={() => { setDraft(null); setErrors({}); setStorageError(''); setAnnouncement('Unsaved changes discarded.'); }}>Cancel</button></div>
+        <div className="tracker-actions profile-wide"><button disabled={!!loaded.issue} type="submit" className="tracker-button tracker-primary">Save changes</button><button type="button" className="tracker-button" onClick={() => { setDraft(null); setErrors({}); setStorageError(''); setAnnouncement('Unsaved changes discarded.'); }}>Cancel</button></div>
       </form>
     </section> : <div className="profile-dossier">
       <section className="profile-identity" aria-labelledby="profile-name"><h2 id="profile-name">{profile.name || 'Your profile'}</h2><p className="profile-goal">{profile.careerGoal || 'Career goal not provided'}</p><p className="profile-bio">{profile.bio || 'Add a bio to introduce your experience and interests.'}</p></section>

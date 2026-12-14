@@ -20,6 +20,12 @@ const LEGACY_KEYS = {
   skills: 'careertrack-skills',
 } as const;
 
+function availableId(records: { id: string }[]): string {
+  let candidate = Date.now();
+  while (records.some(record => record.id === String(candidate))) candidate++;
+  return String(candidate);
+}
+
 function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [currentView, setCurrentView] = useState('dashboard');
@@ -124,11 +130,7 @@ function App() {
   }, [skills, storageReady]);
 
   const addInternship = (internshipData: Omit<Internship, 'id'>) => {
-    const newInternship = {
-      ...internshipData,
-      id: Date.now().toString()
-    };
-    setInternships([...internships, newInternship]);
+    setInternships(records => [...records, { ...internshipData, id: availableId(records) }]);
   };
 
   const updateInternship = (id: string, updates: Partial<Internship>) => {
@@ -142,11 +144,7 @@ function App() {
   };
 
   const addSkill = (skillData: Omit<Skill, 'id'>) => {
-    const newSkill = {
-      ...skillData,
-      id: Date.now().toString()
-    };
-    setSkills([...skills, newSkill]);
+    setSkills(records => [...records, { ...skillData, id: availableId(records) }]);
   };
 
   const deleteSkill = (id: string) => {

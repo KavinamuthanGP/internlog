@@ -1,3 +1,4 @@
+import { formatRecordDate, localDateValue } from '../utils/activityDates';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Clock, FileText, Star, X } from 'lucide-react';
 import type { Internship } from '../types';
@@ -11,7 +12,7 @@ interface InternshipTrackerProps {
 
 const statuses: Internship['status'][] = ['Applied', 'Shortlisted', 'Interview', 'Offer', 'Rejected'];
 const statusIcons = { Applied: FileText, Shortlisted: Star, Interview: Clock, Offer: Check, Rejected: X };
-const emptyForm = () => ({ company: '', role: '', location: '', applicationDate: new Date().toISOString().split('T')[0], status: 'Applied' as Internship['status'], notes: '', companyWebsite: '' });
+const emptyForm = () => ({ company: '', role: '', location: '', applicationDate: localDateValue(), status: 'Applied' as Internship['status'], notes: '', companyWebsite: '' });
 
 const InternshipTracker: React.FC<InternshipTrackerProps> = ({ internships, onAddInternship, onUpdateInternship, onDeleteInternship }) => {
   const [showForm, setShowForm] = useState(false);
@@ -130,7 +131,7 @@ const InternshipTracker: React.FC<InternshipTrackerProps> = ({ internships, onAd
             return (
               <li key={internship.id} className="tracker-record">
                 <div className="tracker-identity"><h3>{internship.company}</h3><p>{internship.role}</p><p className="tracker-muted">{internship.location}</p>{internship.companyWebsite && <a href={internship.companyWebsite} target="_blank" rel="noopener noreferrer">Company Website<span className="sr-only"> for {internship.company} (opens in a new tab)</span></a>}</div>
-                <div><span className="tracker-mobile-label">Application date</span><time className="tracker-date" dateTime={internship.applicationDate}>{new Date(internship.applicationDate).toLocaleDateString()}</time></div>
+                <div><span className="tracker-mobile-label">Application date</span><time className="tracker-date" dateTime={internship.applicationDate}>{formatRecordDate(internship.applicationDate)}</time></div>
                 <div><span className="tracker-mobile-label">Status</span><span className="tracker-status" data-status={internship.status}><StatusIcon size={16} aria-hidden="true" />{internship.status}</span></div>
                 <div className="tracker-actions tracker-record-actions">
                   <button type="button" className="tracker-button" aria-label={`Edit ${internship.company} application`} onClick={() => startEdit(internship)}>Edit</button>
